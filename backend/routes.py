@@ -841,23 +841,15 @@ async def _fetch_tools(request: Request):
                 "enabled": bool(getattr(tool_cfg, "enabled", True)),
             })
         _tools_cache[cache_key] = (now, items)
-        if items:
-            logger.info(
-                "[prompt-optimizer-plus] _fetch_context: session=%s rounds=%d "
-                "-> %d messages injected",
-                session_id, rounds, len(items),
-            )
-        else:
-            logger.warning(
-                "[prompt-optimizer-plus] _fetch_context: session=%s rounds=%d "
-                "-> no history messages found",
-                session_id, rounds,
-            )
+        logger.info(
+            "[prompt-optimizer-plus] _fetch_tools: agent=%s -> %d tools",
+            cache_key, len(items),
+        )
         return items or None
     except Exception as exc:
         logger.error(
-            "[prompt-optimizer-plus] _fetch_context failed for session=%s: %s",
-            session_id, exc, exc_info=True,
+            "[prompt-optimizer-plus] _fetch_tools failed: %s",
+            exc, exc_info=True,
         )
         return None
 # --- Project awareness (v1.4.0) ---
