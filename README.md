@@ -1,6 +1,6 @@
 # ✨ 提示词增强插件
 
-> 提示词优化插件（v1.4.8）｜插件 ID：`prompt-optimizer-plus`
+> 提示词优化插件（v1.4.9）｜插件 ID：`prompt-optimizer-plus`
 
 在 QwenPaw 聊天输入框旁提供「✨ 优化」面板：自定义提示词模板 → 一键调用当前会话模型优化 → 将结果填入输入框或复制。支持内置变量注入、上下文感知、工具感知与迭代优化，全程无需额外 API Key（复用当前会话模型）。
 
@@ -127,14 +127,14 @@ qwenpaw plugin install /path/to/prompt-optimizer-plus --force
 ### 方式二：ZIP 包安装
 
 ```bash
-qwenpaw plugin install ./prompt-optimizer-plus-v1.4.8.zip --force
+qwenpaw plugin install ./prompt-optimizer-plus-v1.4.9.zip --force
 ```
 
 ZIP 格式要求：`plugin.json` 位于压缩包**根目录**（或唯一顶层子目录内），QwenPaw 会自动识别。
 
 ### 方式三：QwenPaw 前端导入
 
-插件管理 → 导入/上传 ZIP 文件，选择 `prompt-optimizer-plus-v1.4.8.zip` 即可。
+插件管理 → 导入/上传 ZIP 文件，选择 `prompt-optimizer-plus-v1.4.9.zip` 即可。
 
 ### 安装后验证
 
@@ -145,7 +145,7 @@ qwenpaw plugin list
 应看到：
 
 ```
-• 提示词增强插件 (v1.4.8)
+• 提示词增强插件 (v1.4.9)
   ID: prompt-optimizer-plus
 ```
 
@@ -326,6 +326,13 @@ WORKING_DIR/plugin_data/prompt-optimizer-plus/
 ---
 
 ## 版本更新摘要
+
+### v1.4.9 (2026-12-04)
+
+- **窄屏响应式**：`<480px` 下设置行纵向排列、模型下拉占满整行、头部/底部按钮换行
+- **原文/结果对比视图**：结果标题旁「结果 / 对比原文」切换，并排显示原始输入与优化后
+- **优化历史**：内存态保留最近 10 条（时间/模板/模型/摘要），可回看；✕ 关闭即清空、− 收起保留
+- **新建模板定位**：新建保存后自动清空筛选、选中并滚动定位到新模板
 
 ### v1.4.8 (2026-12-04)
 
