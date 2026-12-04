@@ -35,6 +35,15 @@
   var pollTimer = null;
 
   function agentId() {
+    // v1.4.6: 优先用 QwenPaw 官方 host API（官方文档 plugins.zh.md 命令式获取），
+    // 次选 storage（旧路径兜底）。避免在多智能体切换时读到旧的 selectedAgent。
+    try {
+      var host = window.QwenPaw && window.QwenPaw.host;
+      if (host && typeof host.getSelectedAgentId === "function") {
+        var official = host.getSelectedAgentId();
+        if (official && typeof official === "string") return official;
+      }
+    } catch (e) {}
     try {
       var storage = sessionStorage.getItem("qwenpaw-agent-storage") ||
                     localStorage.getItem("qwenpaw-agent-storage");
