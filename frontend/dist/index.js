@@ -602,6 +602,8 @@
     function cancelOptimize(){ try{ if(abortRef.current) abortRef.current.abort(); }catch(e){} clearElapsed(); }
     // v1.4.8: 主输入框内容与面板当前输入不一致的提示
     var srcs=React.useState(false), inputDesync=srcs[0], setInputDesync=srcs[1];
+    // v1.4.10: 用 ref 跟踪面板最新输入，配合主输入框 input 事件实时比较，避免"只在挂载时算一次"导致的陈旧误报
+    var inputTextRef=React.useRef(_cs.inputText || "");
     // v1.4.9: 优化历史（纯内存，最多10条；− 收起保留、✕ 关闭随 remount 清空）
     var his=React.useState([]), history=his[0], setHistory=his[1];
     var hvs=React.useState(false), historyOpen=hvs[0], setHistoryOpen=hvs[1];
@@ -612,8 +614,17 @@
         return next.slice(0,10);
       });
     }
-    function syncFromInputBox(){ var t=getInputText()||""; setInputTextState(t); setInputDesync(false); }
-    function checkInputDesync(){ try { var t=(getInputText()||"").trim(); setInputDesync(!!t && t!==(inputText||"").trim()); } catch(e){ setInputDesync(false); } }
+    function syncFromInputBox(){ var t=getInputText()||""; inputTextRef.current=t; setInputTextState(t); setInputDesync(false); }
+    // v1.4.10: 实时比较（nextVal 为面板当前输入；不传则取 ref 最新值）
+    function compareInput(nextVal){
+      try {
+        var cur = (nextVal !== undefined) ? nextVal : inputTextRef.current;
+        var t = (getInputText() || "").trim();
+        setInputDesync(!!t && t !== (cur || "").trim());
+      } catch (e) { setInputDesync(false); }
+    }
+    // ref 跟随 state（覆盖所有 setInputTextState 路径，避免遗漏）
+    React.useEffect(function(){ inputTextRef.current = inputText; }, [inputText]);
     // v1.4.0: 设置 Tab（trunc=上下文截取, project=项目感知）+ 项目信息
     var cst=React.useState("trunc"), ctxSettingsTab=cst[0], setCtxSettingsTab=cst[1];
     var pjs=React.useState(null), projectInfo=pjs[0], setProjectInfo=pjs[1];
@@ -708,9 +719,18 @@
       // v2.12: 仅当无缓存输入时，才从主输入框同步内容
       if (!cachedPanelState || !cachedPanelState.inputText) {
         var text = getInputText();
-        if (text) setInputTextState(text);
+        if (text) { setInputTextState(text); inputTextRef.current = text; }
       }
-      checkInputDesync();  // v1.4.8: 首次挂载比对是否脱节
+      compareInput();  // v1.4.10: 首次比对
+      // v1.4.10: 监听主输入框原生 input 事件，实时重算（解决内容一致仍提示的误报）
+      function onDocInput(e){
+        var t = e && e.target;
+        if (t && t.tagName && t.tagName.toLowerCase()==="textarea" && t.getAttribute("data-sender-input")==="true") {
+          compareInput();
+        }
+      }
+      document.addEventListener("input", onDocInput, true);
+      return function(){ document.removeEventListener("input", onDocInput, true); };
     },[]);
 
     function updateSettings(newSettings) { setSettings(newSettings); saveSettings(newSettings); }
@@ -968,7 +988,7 @@
         h("span",null,"聊天输入框内容已变化，与面板不一致"),
         h("button",{className:"po-action",style:{fontSize:10,padding:"1px 6px"},onClick:syncFromInputBox},"同步")
       ):null,
-      h("textarea",{className:"po-input-edit",value:inputText||"",placeholder:"输入要优化的原始提示词...",rows:4,onChange:function(e){setInputTextState(e.target.value);setInputDesync(false);}})
+      h("textarea",{className:"po-input-edit",value:inputText||"",placeholder:"输入要优化的原始提示词...",rows:4,onChange:function(e){var v=e.target.value;inputTextRef.current=v;setInputTextState(v);compareInput(v);}})
     ));
 
     // v1.4.8: 搜索 + 分类过滤（仅影响渲染，不改 templates 源数组/拖拽顺序）
