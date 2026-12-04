@@ -1,10 +1,10 @@
 # ✨ 提示词增强插件
 
-> 提示词优化插件（v1.4.3）｜插件 ID：`prompt-optimizer-plus`
+> 提示词优化插件（v1.4.4）｜插件 ID：`prompt-optimizer-plus`
 
 在 QwenPaw 聊天输入框旁提供「✨ 优化」面板：自定义提示词模板 → 一键调用当前会话模型优化 → 将结果填入输入框或复制。支持内置变量注入、上下文感知、工具感知与迭代优化，全程无需额外 API Key（复用当前会话模型）。
 
-- **适用版本**：QwenPaw 1.1.10 ~ 2.3.0
+- **适用版本**：QwenPaw >= 2.2.0（上下文注入依赖 `window.QwenPaw.host.getCurrentSessionId()`，低于此版本不可用；官方提供旧版下载入口可升级）
 - **授权**：MIT
 
 ---
@@ -127,14 +127,14 @@ qwenpaw plugin install /path/to/prompt-optimizer-plus --force
 ### 方式二：ZIP 包安装
 
 ```bash
-qwenpaw plugin install ./prompt-optimizer-plus-v1.4.3.zip --force
+qwenpaw plugin install ./prompt-optimizer-plus-v1.4.4.zip --force
 ```
 
 ZIP 格式要求：`plugin.json` 位于压缩包**根目录**（或唯一顶层子目录内），QwenPaw 会自动识别。
 
 ### 方式三：QwenPaw 前端导入
 
-插件管理 → 导入/上传 ZIP 文件，选择 `prompt-optimizer-plus-v1.4.3.zip` 即可。
+插件管理 → 导入/上传 ZIP 文件，选择 `prompt-optimizer-plus-v1.4.4.zip` 即可。
 
 ### 安装后验证
 
@@ -145,7 +145,7 @@ qwenpaw plugin list
 应看到：
 
 ```
-• 提示词增强插件 (v1.4.3)
+• 提示词增强插件 (v1.4.4)
   ID: prompt-optimizer-plus
 ```
 
@@ -326,6 +326,11 @@ WORKING_DIR/plugin_data/prompt-optimizer-plus/
 ---
 
 ## 版本更新摘要
+
+### v1.4.4 (2026-12-04)
+
+- **最低版本限制**：`qwenpaw_version.min` 1.1.10 → 2.2.0（上下文注入依赖官方 `getCurrentSessionId()` API，2.2.0 起可用；低于此版本官方安装器会自动过滤并提示，用户可从官方旧版下载入口升级）；去掉失效的 max 字段
+- plugin.json description 与 README 同步标注适用版本
 
 ### v1.4.3 (2026-12-04)
 
