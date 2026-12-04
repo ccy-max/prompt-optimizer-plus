@@ -560,6 +560,13 @@ async def optimize_prompt(body: OptimizeBody, request: Request):
             "rendered_user_prompt": _debug_user,
             "custom_variables": _custom_vars,
             "project_info": project_data,  # v1.4.0: 项目感知注入结果
+            # v1.4.3: 上下文注入可观测性（验证「勾选注入上下文」是否真的生效）
+            "context_debug": {
+                "session_id": request.headers.get("X-Session-Id", ""),
+                "include_context": include_context,
+                "context_rounds": context_rounds,
+                "context_messages": len(context_data) if context_data else 0,
+            },
         },
     }
 
@@ -706,6 +713,10 @@ async def _fetch_context(request: Request, rounds: int):
     """从当前请求的 session 取上下文（JSON 消息数组，空则 None）。"""
     session_id = request.headers.get("X-Session-Id", "")
     if not session_id:
+        logger.warning(
+            "[prompt-optimizer-plus] _fetch_context: X-Session-Id header missing, "
+            "context injection skipped (check frontend getCurrentSessionId)",
+        )
         return None
     return await _fetch_context_by_session(request, session_id, rounds)
 
@@ -765,8 +776,24 @@ async def _fetch_context_by_session(request: Request, session_id: str, rounds: i
             truncated = _truncate_content(str(content), trunc_cfg)
             items.append({"role": role, "content": truncated})
 
+        if items:
+            logger.info(
+                "[prompt-optimizer-plus] _fetch_context: session=%s rounds=%d "
+                "-> %d messages injected",
+                session_id, rounds, len(items),
+            )
+        else:
+            logger.warning(
+                "[prompt-optimizer-plus] _fetch_context: session=%s rounds=%d "
+                "-> no history messages found",
+                session_id, rounds,
+            )
         return items or None
     except Exception as exc:
+        logger.error(
+            "[prompt-optimizer-plus] _fetch_context failed for session=%s: %s",
+            session_id, exc, exc_info=True,
+        )
         return None
 
 
@@ -814,8 +841,24 @@ async def _fetch_tools(request: Request):
                 "enabled": bool(getattr(tool_cfg, "enabled", True)),
             })
         _tools_cache[cache_key] = (now, items)
+        if items:
+            logger.info(
+                "[prompt-optimizer-plus] _fetch_context: session=%s rounds=%d "
+                "-> %d messages injected",
+                session_id, rounds, len(items),
+            )
+        else:
+            logger.warning(
+                "[prompt-optimizer-plus] _fetch_context: session=%s rounds=%d "
+                "-> no history messages found",
+                session_id, rounds,
+            )
         return items or None
     except Exception as exc:
+        logger.error(
+            "[prompt-optimizer-plus] _fetch_context failed for session=%s: %s",
+            session_id, exc, exc_info=True,
+        )
         return None
 # --- Project awareness (v1.4.0) ---
 

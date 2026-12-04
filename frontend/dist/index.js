@@ -51,8 +51,26 @@
   function apiHeaders() {
     var h = { "Content-Type": "application/json" };
     var aid = agentId(); if (aid) h["X-Agent-Id"] = aid;
-    // v2.10: 补传当前会话 ID，后端 _fetch_context 依赖它取上下文（修复「包含上下文」失效）
-    try { if (window.currentSessionId) h["X-Session-Id"] = String(window.currentSessionId); } catch (e) {}
+    // v1.4.3: 用 QwenPaw 官方 host API 取当前会话 ID（官方文档 plugins.zh.md:1129
+    // window.QwenPaw.host.getCurrentSessionId()）。旧代码用 window.currentSessionId，
+    // 该全局变量在当前 QwenPaw 2.2.x 已不存在 → X-Session-Id 恒空 → 后端 _fetch_context
+    // 直接 return None → 勾选「注入上下文」实际没有上下文。
+    // 兜底顺序：官方 API → 旧全局变量 → URL /chat/{sessionId}。
+    var sid = "";
+    try {
+      var host = window.QwenPaw && window.QwenPaw.host;
+      if (host && typeof host.getCurrentSessionId === "function") {
+        sid = host.getCurrentSessionId() || "";
+      }
+    } catch (e) {}
+    if (!sid) { try { sid = window.currentSessionId || ""; } catch (e) {} }
+    if (!sid) {
+      try {
+        var m = window.location.pathname.match(/\/chat\/([^/]+)/);
+        if (m) sid = decodeURIComponent(m[1]);
+      } catch (e) {}
+    }
+    if (sid) h["X-Session-Id"] = String(sid);
     try { var token = localStorage.getItem("qwenpaw_auth_token"); if (token) h.Authorization = "Bearer " + token; } catch (e) {}
     return h;
   }

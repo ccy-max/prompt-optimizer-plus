@@ -1,6 +1,6 @@
 # ✨ 提示词增强插件
 
-> 提示词优化插件（v1.4.2）｜插件 ID：`prompt-optimizer-plus`
+> 提示词优化插件（v1.4.3）｜插件 ID：`prompt-optimizer-plus`
 
 在 QwenPaw 聊天输入框旁提供「✨ 优化」面板：自定义提示词模板 → 一键调用当前会话模型优化 → 将结果填入输入框或复制。支持内置变量注入、上下文感知、工具感知与迭代优化，全程无需额外 API Key（复用当前会话模型）。
 
@@ -127,14 +127,14 @@ qwenpaw plugin install /path/to/prompt-optimizer-plus --force
 ### 方式二：ZIP 包安装
 
 ```bash
-qwenpaw plugin install ./prompt-optimizer-plus-v1.4.2.zip --force
+qwenpaw plugin install ./prompt-optimizer-plus-v1.4.3.zip --force
 ```
 
 ZIP 格式要求：`plugin.json` 位于压缩包**根目录**（或唯一顶层子目录内），QwenPaw 会自动识别。
 
 ### 方式三：QwenPaw 前端导入
 
-插件管理 → 导入/上传 ZIP 文件，选择 `prompt-optimizer-plus-v1.4.2.zip` 即可。
+插件管理 → 导入/上传 ZIP 文件，选择 `prompt-optimizer-plus-v1.4.3.zip` 即可。
 
 ### 安装后验证
 
@@ -145,7 +145,7 @@ qwenpaw plugin list
 应看到：
 
 ```
-• 提示词增强插件 (v1.4.2)
+• 提示词增强插件 (v1.4.3)
   ID: prompt-optimizer-plus
 ```
 
@@ -326,6 +326,11 @@ WORKING_DIR/plugin_data/prompt-optimizer-plus/
 ---
 
 ## 版本更新摘要
+
+### v1.4.3 (2026-12-04)
+
+- **修复「勾选注入上下文实际无上下文」**：前端取会话 ID 从已失效的 `window.currentSessionId` 改为 QwenPaw 官方 API `window.QwenPaw.host.getCurrentSessionId()`（官方文档 plugins.zh.md 命令式获取），并保留旧全局变量 + URL `/chat/{id}` 两级兜底。根因：当前 QwenPaw 2.2.x 前端已无 `window.currentSessionId`，导致 `X-Session-Id` 请求头恒空、后端跳过上下文注入
+- **上下文可观测性**：optimize 返回 `debug.context_debug`（session_id/开关/轮数/注入条数），后端日志区分「缺 header / 无历史 / 取数失败」三种情况
 
 ### v1.4.2 (2026-10-11)
 
