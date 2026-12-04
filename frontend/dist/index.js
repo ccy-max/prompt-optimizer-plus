@@ -57,6 +57,27 @@
     return "default";
   }
 
+  // v1.4.8: 读取运行时会话/agent 信息，供设置弹窗只读展示（排查用）
+  function runtimeIdentity() {
+    var out = { agent: "", session: "", sessionSource: "缺失" };
+    try { out.agent = agentId(); } catch (e) {}
+    try {
+      var host = window.QwenPaw && window.QwenPaw.host;
+      if (host && typeof host.getCurrentSessionId === "function") {
+        var s = host.getCurrentSessionId() || "";
+        if (s) { out.session = s; out.sessionSource = "官方 API"; }
+      }
+    } catch (e) {}
+    if (!out.session) { try { if (window.currentSessionId) { out.session = String(window.currentSessionId); out.sessionSource = "旧全局变量"; } } catch (e) {} }
+    if (!out.session) {
+      try {
+        var m = window.location.pathname.match(/\/chat\/([^/]+)/);
+        if (m) { out.session = decodeURIComponent(m[1]); out.sessionSource = "URL 兜底"; }
+      } catch (e) {}
+    }
+    return out;
+  }
+
   function apiHeaders() {
     var h = { "Content-Type": "application/json" };
     var aid = agentId(); if (aid) h["X-Agent-Id"] = aid;
@@ -202,8 +223,18 @@
   async function reorderTemplates(ids) {
     try { var r = await fetch(apiBase + "/templates/reorder", { method: "POST", headers: apiHeaders(), body: JSON.stringify({ template_ids: ids }) }); return r.ok; } catch (e) { return false; }
   }
-  async function optimizePrompt(params) {
-    try { var r = await fetch(apiBase + "/optimize", { method: "POST", headers: apiHeaders(), body: JSON.stringify(params) }); if (!r.ok) throw new Error("HTTP " + r.status); return await r.json(); } catch (e) { return { ok: false, error: String(e) }; }
+  async function optimizePrompt(params, signal) {
+    try {
+      var init = { method: "POST", headers: apiHeaders(), body: JSON.stringify(params) };
+      if (signal) init.signal = signal;
+      var r = await fetch(apiBase + "/optimize", init);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } catch (e) {
+      // v1.4.8: 区分用户主动取消，供调用方单独提示
+      var aborted = e && (e.name === "AbortError" || String(e).indexOf("abort") >= 0);
+      return { ok: false, error: aborted ? "aborted" : String(e), aborted: aborted };
+    }
   }
 
   async function fetchSettings() {
@@ -308,7 +339,7 @@
       "",
       "",
       ".po-tpl{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #e2e6eb;border-radius:6px;cursor:pointer;transition:all .15s}",
-      ".po-tpl:hover{border-color:#2563eb}",
+      ".po-tpl:hover{border-color:#2563eb}.po-tpl-active{border-color:#2563eb!important;background:#eef4ff!important;box-shadow:inset 3px 0 0 #2563eb}",
       ".po-tpl-icon{font-size:16px;flex-shrink:0}",
       ".po-tpl-drag{color:#b7c0ca;font-size:13px;cursor:grab;flex-shrink:0;user-select:none;padding:0 2px;line-height:1}",
       ".po-tpl-drag:hover{color:#2563eb}",
@@ -379,7 +410,7 @@
       "",
       "",
       "",
-      "html.dark-mode .po-panel::-webkit-scrollbar-thumb,html.dark-mode .po-field-textarea::-webkit-scrollbar-thumb,html.dark-mode .po-result-text::-webkit-scrollbar-thumb,html.dark-mode .po-modal::-webkit-scrollbar-thumb,html.dark-mode .po-templates::-webkit-scrollbar-thumb,html.dark-mode .po-var-list::-webkit-scrollbar-thumb,html.dark-mode .po-modal-body::-webkit-scrollbar-thumb,html.dark-mode .po-help::-webkit-scrollbar-thumb,html.dark-mode .po-help-code::-webkit-scrollbar-thumb{background:#3a4553}html.dark-mode .po-panel::-webkit-scrollbar-thumb:hover,html.dark-mode .po-field-textarea::-webkit-scrollbar-thumb:hover,html.dark-mode .po-result-text::-webkit-scrollbar-thumb:hover,html.dark-mode .po-modal::-webkit-scrollbar-thumb:hover,html.dark-mode .po-templates::-webkit-scrollbar-thumb:hover,html.dark-mode .po-var-list::-webkit-scrollbar-thumb:hover,html.dark-mode .po-modal-body::-webkit-scrollbar-thumb:hover,html.dark-mode .po-help::-webkit-scrollbar-thumb:hover,html.dark-mode .po-help-code::-webkit-scrollbar-thumb:hover{background:#4a5568}html.dark-mode .po-panel{scrollbar-color:#3a4553 transparent}html.dark-mode .po-panel{background:#171c25;border-color:#313a47;box-shadow:0 18px 44px rgba(0,0,0,.5);color:#e7ecf3}html.dark-mode .po-head,html.dark-mode .po-section,html.dark-mode .po-settings,html.dark-mode .po-result,html.dark-mode .po-modal-head,html.dark-mode .po-modal-foot{border-color:#303946;background:#171c25}html.dark-mode .po-heading,html.dark-mode .po-modal-title{color:#eef2f7}html.dark-mode .po-section-title,html.dark-mode .po-setting-label,html.dark-mode .po-field-label{color:#c3cdda}html.dark-mode .po-tpl{border-color:#3a4553;background:#1d2430}html.dark-mode .po-tpl:hover{border-color:#2563eb;background:#1e2a44}html.dark-mode .po-tpl-name{color:#eef2f7}html.dark-mode .po-tpl-drag{color:#718095}html.dark-mode .po-tpl.po-drag-over{border-color:#2563eb;background:#1e2a44}html.dark-mode .po-tpl-model,html.dark-mode .po-tpl-btn,html.dark-mode .po-field-hint{color:#9aa6b5}html.dark-mode .po-tpl-btn{border-color:#3a4553;background:#1d2430;color:#aeb9c6}html.dark-mode .po-tpl-btn:hover{border-color:#2563eb;color:#c4b5fd}html.dark-mode .po-add-btn{border-color:#3a4553;background:#1d2430;color:#c3cdda}html.dark-mode .po-add-btn:hover{border-color:#2563eb;color:#c4b5fd}html.dark-mode .po-cascade-select,html.dark-mode .po-field-input,html.dark-mode .po-field-textarea,html.dark-mode .po-field-select{border-radius:6px}html.dark-mode .po-field-select,html.dark-mode .po-input-sm{border-color:#3a4553;background:#1d2430;color:#e7ecf3}html.dark-mode .po-cascade-select:disabled{background:#151a23}html.dark-mode .po-result-card{border-color:#3a4553;background:#1d2430}html.dark-mode .po-result-text{color:#e7ecf3;scrollbar-color:#3a4553 transparent}html.dark-mode .po-head{background:#171c25}html.dark-mode .po-actions{background:#1a202a;border-color:#303946}html.dark-mode .po-action{border-color:#3c4755;background:#202833;color:#b7c1ce}html.dark-mode .po-action:hover{border-color:#718095;color:#f4f7fa}html.dark-mode .po-action.po-primary{border-color:#2563eb;background:#2563eb;color:#fff}html.dark-mode .po-action.po-primary:hover{background:#1d4ed8}html.dark-mode .po-modal{background:#171c25;border-color:#313a47}html.dark-mode .po-close{color:#9aa6b5}html.dark-mode .po-close:hover{color:#eef2f7}html.dark-mode .po-loading,html.dark-mode .po-empty{color:#9aa6b5}html.dark-mode .po-input-preview,html.dark-mode .po-input-edit{background:#1d2430;border-color:#3a4553;color:#c3cdda}html.dark-mode .po-input-edit:focus{border-color:#2563eb}html.dark-mode .po-head-btn{color:#9aa6b5}html.dark-mode .po-head-btn:hover{background:#2a3342;color:#60a5fa}html.dark-mode .po-help{color:#c3cdda}html.dark-mode .po-help-h{color:#eef2f7}html.dark-mode .po-help-table th,html.dark-mode .po-help-table td{border-color:#3a4553}html.dark-mode .po-help-table th{background:#1d2430;color:#9aa6b5}html.dark-mode .po-help-table td:first-child{color:#c4b5fd}html.dark-mode .po-help-code{background:#1d2430;border-color:#3a4553;color:#c3cdda}html.dark-mode .po-help-tip{color:#8a94a2}html.dark-mode .po-var-item{border-color:#3a4553;background:#1d2430}html.dark-mode .po-var-name{color:#c4b5fd}html.dark-mode .po-var-value{color:#9aa6b5}html.dark-mode .po-var-sub{color:#8a94a2}html.dark-mode .po-var-item-opt:hover{background:#1e2a44}html.dark-mode .po-var-tab{border-color:#3a4553;background:#1d2430;color:#c3cdda}html.dark-mode .po-var-tab:hover{border-color:#5a6a7a}html.dark-mode .po-var-tab-active{border-color:#2563eb!important}html.dark-mode .po-tpl{border-color:#3a4553;background:#1d2430}html.dark-mode .po-tpl:hover{border-color:#2563eb}html.dark-mode .po-tpl-name{color:#eef2f7}html.dark-mode .po-tpl-opt-btn{color:#9aa6b5}html.dark-mode .po-tpl-opt-btn:hover{background:#2a3342}html.dark-mode .po-tpl-opt-btn.po-opt:hover{color:#4ade80}html.dark-mode .po-tpl-opt-btn.po-edit:hover{color:#60a5fa}html.dark-mode .po-tpl-opt-btn.po-del:hover{color:#f87171}.po-templates{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow-y:auto;scrollbar-width:thin;overflow-x:hidden}.po-tpl{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e2e6eb;border-radius:8px;cursor:pointer;transition:all .15s;background:#fff}.po-tpl:hover{border-color:#2563eb}.po-tpl.po-drag-over{border-color:#2563eb;background:#f0f5ff;box-shadow:inset 0 2px 0 #2563eb}.po-tpl-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.po-tpl-name{font-size:12px;font-weight:600;color:#273142;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0}.po-tpl-meta{font-size:10px;color:#8a94a2;display:flex;gap:4px;align-items:center}.po-tpl-model{color:#2563eb}.po-tpl-actions{display:flex;gap:4px;flex-shrink:0;align-items:center}.po-tpl-drag{cursor:grab;flex-shrink:0;user-select:none;padding:0 2px;line-height:1;color:#b7c0ca}.po-tpl-drag:hover{color:#2563eb}.po-tpl-drag:active{cursor:grabbing}.po-tpl-opt-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:4px;background:none;cursor:pointer;line-height:1;color:#86909c;transition:background .15s,color .15s}.po-tpl-opt-btn:hover{background:#eef1f5}.po-tpl-opt-btn.po-opt:hover{color:#16a34a}.po-tpl-opt-btn.po-edit:hover{color:#2563eb}.po-tpl-opt-btn.po-del:hover{color:#e53e3e}html.dark-mode .po-popover-shadow .ant-popover-inner{border-color:#3a4553 !important}",
+      "html.dark-mode .po-panel::-webkit-scrollbar-thumb,html.dark-mode .po-field-textarea::-webkit-scrollbar-thumb,html.dark-mode .po-result-text::-webkit-scrollbar-thumb,html.dark-mode .po-modal::-webkit-scrollbar-thumb,html.dark-mode .po-templates::-webkit-scrollbar-thumb,html.dark-mode .po-var-list::-webkit-scrollbar-thumb,html.dark-mode .po-modal-body::-webkit-scrollbar-thumb,html.dark-mode .po-help::-webkit-scrollbar-thumb,html.dark-mode .po-help-code::-webkit-scrollbar-thumb{background:#3a4553}html.dark-mode .po-panel::-webkit-scrollbar-thumb:hover,html.dark-mode .po-field-textarea::-webkit-scrollbar-thumb:hover,html.dark-mode .po-result-text::-webkit-scrollbar-thumb:hover,html.dark-mode .po-modal::-webkit-scrollbar-thumb:hover,html.dark-mode .po-templates::-webkit-scrollbar-thumb:hover,html.dark-mode .po-var-list::-webkit-scrollbar-thumb:hover,html.dark-mode .po-modal-body::-webkit-scrollbar-thumb:hover,html.dark-mode .po-help::-webkit-scrollbar-thumb:hover,html.dark-mode .po-help-code::-webkit-scrollbar-thumb:hover{background:#4a5568}html.dark-mode .po-panel{scrollbar-color:#3a4553 transparent}html.dark-mode .po-panel{background:#171c25;border-color:#313a47;box-shadow:0 18px 44px rgba(0,0,0,.5);color:#e7ecf3}html.dark-mode .po-head,html.dark-mode .po-section,html.dark-mode .po-settings,html.dark-mode .po-result,html.dark-mode .po-modal-head,html.dark-mode .po-modal-foot{border-color:#303946;background:#171c25}html.dark-mode .po-heading,html.dark-mode .po-modal-title{color:#eef2f7}html.dark-mode .po-section-title,html.dark-mode .po-setting-label,html.dark-mode .po-field-label{color:#c3cdda}html.dark-mode .po-tpl{border-color:#3a4553;background:#1d2430}html.dark-mode .po-tpl:hover{border-color:#2563eb;background:#1e2a44}html.dark-mode .po-tpl-name{color:#eef2f7}html.dark-mode .po-tpl-drag{color:#718095}html.dark-mode .po-tpl.po-drag-over{border-color:#2563eb;background:#1e2a44}html.dark-mode .po-tpl-model,html.dark-mode .po-tpl-btn,html.dark-mode .po-field-hint{color:#9aa6b5}html.dark-mode .po-tpl-btn{border-color:#3a4553;background:#1d2430;color:#aeb9c6}html.dark-mode .po-tpl-btn:hover{border-color:#2563eb;color:#c4b5fd}html.dark-mode .po-add-btn{border-color:#3a4553;background:#1d2430;color:#c3cdda}html.dark-mode .po-add-btn:hover{border-color:#2563eb;color:#c4b5fd}html.dark-mode .po-cascade-select,html.dark-mode .po-field-input,html.dark-mode .po-field-textarea,html.dark-mode .po-field-select{border-radius:6px}html.dark-mode .po-field-select,html.dark-mode .po-input-sm{border-color:#3a4553;background:#1d2430;color:#e7ecf3}html.dark-mode .po-cascade-select:disabled{background:#151a23}html.dark-mode .po-result-card{border-color:#3a4553;background:#1d2430}html.dark-mode .po-result-text{color:#e7ecf3;scrollbar-color:#3a4553 transparent}html.dark-mode .po-head{background:#171c25}html.dark-mode .po-actions{background:#1a202a;border-color:#303946}html.dark-mode .po-action{border-color:#3c4755;background:#202833;color:#b7c1ce}html.dark-mode .po-action:hover{border-color:#718095;color:#f4f7fa}html.dark-mode .po-action.po-primary{border-color:#2563eb;background:#2563eb;color:#fff}html.dark-mode .po-action.po-primary:hover{background:#1d4ed8}html.dark-mode .po-modal{background:#171c25;border-color:#313a47}html.dark-mode .po-close{color:#9aa6b5}html.dark-mode .po-close:hover{color:#eef2f7}html.dark-mode .po-loading,html.dark-mode .po-empty{color:#9aa6b5}html.dark-mode .po-input-preview,html.dark-mode .po-input-edit{background:#1d2430;border-color:#3a4553;color:#c3cdda}html.dark-mode .po-input-edit:focus{border-color:#2563eb}html.dark-mode .po-head-btn{color:#9aa6b5}html.dark-mode .po-head-btn:hover{background:#2a3342;color:#60a5fa}html.dark-mode .po-help{color:#c3cdda}html.dark-mode .po-help-h{color:#eef2f7}html.dark-mode .po-help-table th,html.dark-mode .po-help-table td{border-color:#3a4553}html.dark-mode .po-help-table th{background:#1d2430;color:#9aa6b5}html.dark-mode .po-help-table td:first-child{color:#c4b5fd}html.dark-mode .po-help-code{background:#1d2430;border-color:#3a4553;color:#c3cdda}html.dark-mode .po-help-tip{color:#8a94a2}html.dark-mode .po-var-item{border-color:#3a4553;background:#1d2430}html.dark-mode .po-var-name{color:#c4b5fd}html.dark-mode .po-var-value{color:#9aa6b5}html.dark-mode .po-var-sub{color:#8a94a2}html.dark-mode .po-var-item-opt:hover{background:#1e2a44}html.dark-mode .po-var-tab{border-color:#3a4553;background:#1d2430;color:#c3cdda}html.dark-mode .po-var-tab:hover{border-color:#5a6a7a}html.dark-mode .po-var-tab-active{border-color:#2563eb!important}html.dark-mode .po-tpl{border-color:#3a4553;background:#1d2430}html.dark-mode .po-tpl:hover{border-color:#2563eb}html.dark-mode .po-tpl-active{border-color:#2563eb!important;background:#1e2a44!important;box-shadow:inset 3px 0 0 #2563eb}.po-tpl-active{border-color:#2563eb!important;background:#eef4ff!important;box-shadow:inset 3px 0 0 #2563eb}html.dark-mode .po-tpl-name{color:#eef2f7}html.dark-mode .po-tpl-opt-btn{color:#9aa6b5}html.dark-mode .po-tpl-opt-btn:hover{background:#2a3342}html.dark-mode .po-tpl-opt-btn.po-opt:hover{color:#4ade80}html.dark-mode .po-tpl-opt-btn.po-edit:hover{color:#60a5fa}html.dark-mode .po-tpl-opt-btn.po-del:hover{color:#f87171}.po-templates{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow-y:auto;scrollbar-width:thin;overflow-x:hidden}.po-tpl{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e2e6eb;border-radius:8px;cursor:pointer;transition:all .15s;background:#fff}.po-tpl:hover{border-color:#2563eb}.po-tpl-active{border-color:#2563eb!important;background:#eef4ff!important;box-shadow:inset 3px 0 0 #2563eb}.po-tpl.po-drag-over{border-color:#2563eb;background:#f0f5ff;box-shadow:inset 0 2px 0 #2563eb}.po-tpl-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.po-tpl-name{font-size:12px;font-weight:600;color:#273142;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0}.po-tpl-meta{font-size:10px;color:#8a94a2;display:flex;gap:4px;align-items:center}.po-tpl-model{color:#2563eb}.po-tpl-actions{display:flex;gap:4px;flex-shrink:0;align-items:center}.po-tpl-drag{cursor:grab;flex-shrink:0;user-select:none;padding:0 2px;line-height:1;color:#b7c0ca}.po-tpl-drag:hover{color:#2563eb}.po-tpl-drag:active{cursor:grabbing}.po-tpl-opt-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:4px;background:none;cursor:pointer;line-height:1;color:#86909c;transition:background .15s,color .15s}.po-tpl-opt-btn:hover{background:#eef1f5}.po-tpl-opt-btn.po-opt:hover{color:#16a34a}.po-tpl-opt-btn.po-edit:hover{color:#2563eb}.po-tpl-opt-btn.po-del:hover{color:#e53e3e}html.dark-mode .po-popover-shadow .ant-popover-inner{border-color:#3a4553 !important}",
     ].join("\n");
     document.head.appendChild(styleEl);
   }
@@ -561,6 +592,18 @@
     var rds=React.useState(null), reqDetails=rds[0], setReqDetails=rds[1]; // v1.3.2: 优化请求详情
     var dos=React.useState(false), detailsOpen=dos[0], setDetailsOpen=dos[1];
     var cts=React.useState(false), ctxSettingsOpen=cts[0], setCtxSettingsOpen=cts[1]; // v1.3.4: 上下文截取设置
+    // v1.4.8: 优化请求取消 + 计时
+    var abortRef = React.useRef(null);
+    var elapsedRef = React.useRef(null);           // setInterval 句柄
+    var els=React.useState(0), elapsed=els[0], setElapsed=els[1];
+    var cans=React.useState(false), cancelled=cans[0], setCancelled=cans[1]; // 本轮是否被用户取消
+    function clearElapsed(){ if(elapsedRef.current){clearInterval(elapsedRef.current);elapsedRef.current=null;} }
+    function startElapsed(){ setElapsed(0); clearElapsed(); elapsedRef.current=setInterval(function(){ setElapsed(function(v){return v+1;}); },1000); }
+    function cancelOptimize(){ try{ if(abortRef.current) abortRef.current.abort(); }catch(e){} clearElapsed(); }
+    // v1.4.8: 主输入框内容与面板当前输入不一致的提示
+    var srcs=React.useState(false), inputDesync=srcs[0], setInputDesync=srcs[1];
+    function syncFromInputBox(){ var t=getInputText()||""; setInputTextState(t); setInputDesync(false); }
+    function checkInputDesync(){ try { var t=(getInputText()||"").trim(); setInputDesync(!!t && t!==(inputText||"").trim()); } catch(e){ setInputDesync(false); } }
     // v1.4.0: 设置 Tab（trunc=上下文截取, project=项目感知）+ 项目信息
     var cst=React.useState("trunc"), ctxSettingsTab=cst[0], setCtxSettingsTab=cst[1];
     var pjs=React.useState(null), projectInfo=pjs[0], setProjectInfo=pjs[1];
@@ -592,9 +635,21 @@
       cachedPanelState = { inputText: inputText, result: result, selected: selected, iterCount: iterCount, oriInput: oriRef.current };
     },[inputText, result, selected, iterCount]);
 
+    // v1.4.8: 卸载时清理计时器与未完成的优化请求，避免泄漏
+    React.useEffect(function(){
+      return function(){
+        clearElapsed();
+        try{ if(abortRef.current) abortRef.current.abort(); }catch(e){}
+      };
+    },[]);
+
     // --- 拖拽排序 ---
     var dragIdRef = React.useRef(null);
     var dv=React.useState(null), dragOverId=dv[0], setDragOverId=dv[1];
+    // v1.4.8: 模板搜索 + 分类过滤
+    var tqs=React.useState(""), tplSearch=tqs[0], setTplSearch=tqs[1];
+    var tcs=React.useState("all"), tplCat=tcs[0], setTplCat=tcs[1];
+    var TPL_CATS=[["all","全部"],["general","通用"],["coding","编程"],["writing","写作"],["analysis","分析"],["custom","自定义"]];
 
     function onTplDragStart(e, tplId) {
       dragIdRef.current = tplId;
@@ -645,9 +700,33 @@
         var text = getInputText();
         if (text) setInputTextState(text);
       }
+      checkInputDesync();  // v1.4.8: 首次挂载比对是否脱节
     },[]);
 
     function updateSettings(newSettings) { setSettings(newSettings); saveSettings(newSettings); }
+
+    // v1.4.8: 与后端 optimize 端点一致的「生效配置」计算，供请求详情如实展示。
+    // 后端逻辑：settings_priority=true → 面板优先（面板未选模型才回退模板）；
+    //          false → 模板优先（模板未设置才回退面板）。
+    function effectiveConfig(tpl) {
+      var prio = settings.settings_priority !== false;
+      var ic, rounds, mid;
+      if (prio) {
+        ic = !!settings.include_context;
+        rounds = settings.context_rounds || (tpl ? tpl.context_rounds : 5) || 5;
+        mid = settings.model_id || (tpl ? tpl.model_id : "") || "";
+      } else {
+        ic = !!(tpl && tpl.include_context);
+        rounds = (tpl ? tpl.context_rounds : 0) || settings.context_rounds || 5;
+        mid = (tpl ? tpl.model_id : "") || settings.model_id || "";
+      }
+      return {
+        include_context: ic,
+        context_rounds: rounds,
+        model_id: mid,
+        source: prio ? "面板" : "模板",
+      };
+    }
 
     async function doOptimize(tid) {
       var tpl=templates.find(function(t){return t.id===tid;}); if(!tpl)return;
@@ -659,7 +738,10 @@
       oriRef.current = currentInput;
       setIterCount(0);
       setLoading(true); setResult(null); setSelected(tid);
-      setDetailsOpen(false);
+      setCancelled(false); setDetailsOpen(false);
+      startElapsed();
+      var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      abortRef.current = ctrl;
       var params={
         user_input: currentInput,
         template_id: tid,
@@ -672,17 +754,20 @@
         current_prompt: currentInput,
         iterate_input: currentInput,
       };
-      var resp=await optimizePrompt(params); setLoading(false);
+      var resp=await optimizePrompt(params, ctrl && ctrl.signal); setLoading(false); clearElapsed(); abortRef.current = null;
+      if (resp && resp.aborted) { setCancelled(true); setResult({original_input:currentInput, optimized_text:"", template_name:tpl.name, model_used:"", cancelled:true}); return; }
       // v1.3.2: 用后端返回的渲染后提示词填充请求详情
       var _d=resp.debug||{};
+      var _eff=effectiveConfig(tpl);  // v1.4.8: 展示真实生效配置
+      var _realModel = (resp.result && resp.result.model_used) || _eff.model_id || "";
       setReqDetails({
-        template_name: tpl.name, model_id: settings.model_id || tpl.model_id || "",
+        template_name: tpl.name, model_id: _realModel,
         rendered_system_prompt: _d.rendered_system_prompt||tpl.system_prompt,
         rendered_user_prompt: _d.rendered_user_prompt||tpl.user_prompt,
         custom_variables: _d.custom_variables||null,
         project_info: _d.project_info||null,  // v1.4.0
-        user_input: currentInput, include_context: settings.include_context || tpl.include_context,
-        context_rounds: settings.context_rounds || tpl.context_rounds,
+        user_input: currentInput, include_context: _eff.include_context,
+        context_rounds: _eff.context_rounds, config_source: _eff.source,
       });
       if(resp.ok && resp.result) {
         setResult(resp.result);
@@ -699,7 +784,10 @@
       if(!tpl) return;
       var nextInput = result.optimized_text;
       setLoading(true); setResult(null);
-      setDetailsOpen(false);
+      setCancelled(false); setDetailsOpen(false);
+      startElapsed();
+      var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      abortRef.current = ctrl;
       var params={
         user_input: nextInput,
         template_id: selected,
@@ -712,16 +800,19 @@
         current_prompt: nextInput,
         iterate_input: nextInput,
       };
-      var resp = await optimizePrompt(params); setLoading(false);
+      var resp = await optimizePrompt(params, ctrl && ctrl.signal); setLoading(false); clearElapsed(); abortRef.current = null;
+      if (resp && resp.aborted) { setCancelled(true); setResult({original_input:nextInput, optimized_text:"", template_name:tpl.name, model_used:"", cancelled:true}); return; }
       var _d=resp.debug||{};
+      var _eff=effectiveConfig(tpl);  // v1.4.8: 展示真实生效配置
+      var _realModel = (resp.result && resp.result.model_used) || _eff.model_id || "";
       setReqDetails({
-        template_name: tpl.name, model_id: settings.model_id || tpl.model_id || "",
+        template_name: tpl.name, model_id: _realModel,
         rendered_system_prompt: _d.rendered_system_prompt||tpl.system_prompt,
         rendered_user_prompt: _d.rendered_user_prompt||tpl.user_prompt,
         custom_variables: _d.custom_variables||null,
         project_info: _d.project_info||null,  // v1.4.0
-        user_input: nextInput, include_context: settings.include_context || tpl.include_context,
-        context_rounds: settings.context_rounds || tpl.context_rounds,
+        user_input: nextInput, include_context: _eff.include_context,
+        context_rounds: _eff.context_rounds, config_source: _eff.source,
         iterate: true, original_prompt: oriRef.current || nextInput,
       });
       if(resp.ok && resp.result) {
@@ -749,6 +840,16 @@
         try { antd.message.success("复制成功"); } catch(e) { alert("复制成功"); }
       }).catch(function(){
         try { antd.message.error("复制失败"); } catch(e) { alert("复制失败"); }
+      });
+    }
+
+    // v1.4.8: 通用复制（请求详情各区块、复制全部）
+    function copyText(text, label) {
+      if(!text) return;
+      navigator.clipboard.writeText(text).then(function(){
+        try { antd.message.success((label||"内容")+"已复制"); } catch(e) {}
+      }).catch(function(){
+        try { antd.message.error("复制失败"); } catch(e) {}
       });
     }
 
@@ -825,24 +926,42 @@
     ));
 
     children.push(h("div",{className:"po-section",key:"input-preview"},
-      h("div",{className:"po-section-title",style:{paddingBottom:"8px"}},"当前输入"),
-      h("textarea",{className:"po-input-edit",value:inputText||"",placeholder:"输入要优化的原始提示词...",rows:4,onChange:function(e){setInputTextState(e.target.value);}})
+      h("div",{style:{display:"flex",alignItems:"center",paddingBottom:"8px"}},
+        h("div",{className:"po-section-title",style:{margin:0}},"当前输入"),
+        h("button",{className:"po-action",style:{marginLeft:"auto",fontSize:11,padding:"2px 8px"},onClick:syncFromInputBox,title:"用聊天输入框当前内容覆盖此处"},"⟳ 从输入框同步")
+      ),
+      inputDesync?h("div",{style:{fontSize:11,color:"#b45309",background:"#fffbeb",border:"1px solid #fde68a",borderRadius:4,padding:"4px 8px",marginBottom:6,display:"flex",alignItems:"center",gap:6}},
+        h("span",null,"聊天输入框内容已变化，与面板不一致"),
+        h("button",{className:"po-action",style:{fontSize:10,padding:"1px 6px"},onClick:syncFromInputBox},"同步")
+      ):null,
+      h("textarea",{className:"po-input-edit",value:inputText||"",placeholder:"输入要优化的原始提示词...",rows:4,onChange:function(e){setInputTextState(e.target.value);setInputDesync(false);}})
     ));
 
-    var tplItems=templates.map(function(tpl){
+    // v1.4.8: 搜索 + 分类过滤（仅影响渲染，不改 templates 源数组/拖拽顺序）
+    var _q = (tplSearch||"").trim().toLowerCase();
+    var _filteredTemplates = templates.filter(function(t){
+      var okCat = (tplCat==="all") || ((t.category||"general")===tplCat);
+      var okQ = !_q || (t.name||"").toLowerCase().indexOf(_q)>=0 || (t.category||"").toLowerCase().indexOf(_q)>=0;
+      return okCat && okQ;
+    });
+    var _filterActive = !!_q || tplCat!=="all";
+
+    var tplItems=_filteredTemplates.map(function(tpl){
       var modelParts = tpl.model_id ? tpl.model_id.split("/", 2) : [];
       var modelProvider = modelParts.length > 1 ? modelParts[0] : "";
       var modelName = modelParts.length > 1 ? modelParts[1] : (modelParts[0] || "");
       var cls = "po-tpl";
       if (dragOverId === tpl.id) cls += " po-drag-over";
+      if (selected === tpl.id) cls += " po-tpl-active";  // v1.4.8: 选中高亮
+      var _draggable = !_filterActive;  // 过滤态禁拖，避免错位
       return h("div",{className:cls,key:tpl.id,onClick:function(){setSelected(tpl.id);},
-        draggable:true,
-        onDragStart:function(e){onTplDragStart(e, tpl.id);},
-        onDragOver:function(e){onTplDragOver(e, tpl.id);},
+        draggable:_draggable,
+        onDragStart:function(e){ if(!_draggable){e.preventDefault();return;} onTplDragStart(e, tpl.id);},
+        onDragOver:function(e){ if(!_draggable) return; onTplDragOver(e, tpl.id);},
         onDragLeave:onTplDragLeave,
-        onDrop:function(e){onTplDrop(e, tpl.id);},
+        onDrop:function(e){ if(!_draggable) return; onTplDrop(e, tpl.id);},
         onDragEnd:onTplDragEnd},
-        h("span",{className:"po-tpl-drag",title:"按住拖拽排序"},"⠿"),
+        h("span",{className:"po-tpl-drag",title:_draggable?"按住拖拽排序":"筛选状态下不可拖动排序",style:_draggable?null:{opacity:.35,cursor:"not-allowed"}},"⠿"),
         h("div",{className:"po-tpl-info"},
           h("span",{className:"po-tpl-name"},tpl.name),
           h("span",{className:"po-tpl-meta"},
@@ -862,7 +981,14 @@
     });
     children.push(h("div",{className:"po-section",key:"tpl"},
       h("div",{className:"po-section-head"},h("span",{className:"po-section-title"},"优化模板"),h("div",{className:"po-section-head-actions"},h("button",{className:"po-add-btn",onClick:function(){setEditing({id:"new-"+Date.now(),name:"",system_prompt:"",user_prompt:"{{originalPrompt}}",category:"general",include_context:false,context_rounds:5,model_id:""});}},h("span",{style:{display:"inline-flex",alignItems:"center",gap:4}},(antdIcons&&antdIcons.PlusOutlined?h(antdIcons.PlusOutlined,{style:{fontSize:11}}):"+"),"新建")))),
-      templates.length>0?h("div",{className:"po-templates"},tplItems):h("div",{className:"po-empty"},"暂无模板，点击「新建」创建")
+      // v1.4.8: 搜索 + 分类过滤
+      h("div",{style:{display:"flex",gap:6,marginBottom:6,alignItems:"center"}},
+        h("input",{className:"po-field-input",placeholder:"搜索模板...",value:tplSearch,onChange:function(e){setTplSearch(e.target.value);},style:{flex:1,fontSize:11,height:26}}),
+        TPL_CATS.map(function(c){
+          return h("button",{key:c[0],className:"po-var-tab"+(tplCat===c[0]?" po-var-tab-active":""),style:{fontSize:10,padding:"2px 6px"},onClick:function(){setTplCat(c[0]);}},c[1]);
+        })
+      ),
+      templates.length>0?(_filteredTemplates.length>0?h("div",{className:"po-templates"},tplItems):h("div",{className:"po-empty"},"无匹配模板，清空搜索或切换分类")):h("div",{className:"po-empty"},"暂无模板，点击「新建」创建")
     ));
 
     children.push(h("div",{className:"po-settings",key:"set"},
@@ -884,7 +1010,13 @@
       )
     ));
 
-    if(loading){children.push(h("div",{className:"po-result",key:"ld"},h("div",{className:"po-loading"},h("span",{className:"po-spinner"}),"正在优化提示词...")));}
+    if(loading){children.push(h("div",{className:"po-result",key:"ld"},
+      h("div",{className:"po-loading",style:{display:"flex",alignItems:"center",gap:8,width:"100%"}},
+        h("span",{className:"po-spinner"}),
+        h("span",null,"正在优化提示词... "+elapsed+"s"),
+        h("button",{className:"po-action",style:{marginLeft:"auto",fontSize:11,padding:"2px 10px"},onClick:cancelOptimize,title:"取消本次优化"},"取消")
+      )
+    ));}
 
     else if(result){
       var rc=[];
@@ -895,8 +1027,21 @@
           (antdIcons&&antdIcons.InfoCircleOutlined)?h(antdIcons.InfoCircleOutlined,{style:{fontSize:14}}):"ⓘ"
         ):null
       ));
-      if(result.error) {
-        rc.push(h("div",{className:"po-result-card",key:"err",style:{borderColor:"#e53e3e",background:"#fff5f5"}},result.error));
+      if(result.cancelled) {
+        // v1.4.8: 用户主动取消
+        rc.push(h("div",{className:"po-result-card",key:"cancel",style:{borderColor:"#e2e6eb",background:"#fafbfc",color:"#8a94a2"}},"已取消本次优化"));
+      } else if(result.error) {
+        // v1.4.8: 错误分类 + 重试
+        var _errMsg = result.error;
+        var _hint = _errMsg.indexOf("401")>=0 ? "登录已过期，请刷新页面后重试"
+          : _errMsg.indexOf("404")>=0 ? "模板不存在，请刷新模板列表"
+          : _errMsg.indexOf("5")>=0 && _errMsg.indexOf("HTTP 5")>=0 ? "服务端异常，可稍后重试"
+          : _errMsg.indexOf("Failed to fetch")>=0 || _errMsg.indexOf("NetworkError")>=0 || _errMsg.indexOf("network")>=0 ? "网络错误，请检查连接后重试"
+          : "请重试或查看请求详情";
+        rc.push(h("div",{className:"po-result-card",key:"err",style:{borderColor:"#e53e3e",background:"#fff5f5"}},
+          h("div",null,_errMsg),
+          h("div",{style:{fontSize:11,color:"#9a6b6b",marginTop:4}},_hint)
+        ));
       } else {
         rc.push(h("div",{className:"po-result-card",key:"opt"},h("div",{className:"po-result-label"},"优化后的提示词"),h("div",{className:"po-result-text"},result.optimized_text)));
         var metaParts=[];
@@ -909,7 +1054,8 @@
     }
 
     children.push(h("div",{className:"po-actions",key:"act"},
-      result && !result.error ? h("button",{className:"po-action",onClick:function(){doOptimize(selected);},disabled:loading||!selected},"重新优化") : null,
+      (result && (result.error || result.cancelled)) ? h("button",{className:"po-action",onClick:function(){doOptimize(selected);},disabled:loading||!selected},"重试") : null,
+      result && !result.error && !result.cancelled ? h("button",{className:"po-action",onClick:function(){doOptimize(selected);},disabled:loading||!selected},"重新优化") : null,
       result && result.optimized_text ? h("button",{className:"po-action",onClick:doIterate,disabled:loading},"迭代优化") : null,
       result && result.optimized_text ? h("button",{className:"po-action",onClick:copyResult},"复制") : null,
       result && result.optimized_text ? h("button",{className:"po-action po-primary",onClick:applyToInput},"填入输入框") : null
@@ -953,12 +1099,26 @@
       rdContent.push(h("div",{key:"rd-tpl",style:{marginBottom:8,fontSize:12}},
         h("span",{style:{color:"#8a94a2"}},"模板："),h("span",{style:{fontWeight:600}},reqDetails.template_name||"—"),
         h("span",{style:{color:"#8a94a2",marginLeft:12}},"模型："),h("span",null,reqDetails.model_id||"默认（当前会话模型）"),
-        h("span",{style:{color:"#8a94a2",marginLeft:12}},"上下文："),h("span",null,reqDetails.include_context?"是（"+reqDetails.context_rounds+"轮）":"不包含")
+        h("span",{style:{color:"#8a94a2",marginLeft:12}},"上下文："),h("span",null,reqDetails.include_context?"是（"+reqDetails.context_rounds+"轮）":"不包含"),
+        reqDetails.config_source?h("span",{style:{marginLeft:12,fontSize:10,color:"#2563eb",border:"1px solid #2563eb",borderRadius:3,padding:"0 4px"}},"生效来源: "+reqDetails.config_source):null
       ));
       if(reqDetails.iterate){rdContent.push(h("div",{key:"rd-it",style:{marginBottom:8,fontSize:12}},h("span",{style:{color:"#8a94a2"}},"迭代模式：原始提示词 = "),h("span",null,reqDetails.original_prompt||"—")));}
-      rdContent.push(h("div",{key:"rd-in",style:{marginBottom:10}},h("div",{className:"po-help-h"},"用户输入"),h("div",{className:"po-help-code"},reqDetails.user_input||"(空)")));
-      rdContent.push(h("div",{key:"rd-sp",style:{marginBottom:10}},h("div",{className:"po-help-h"},"System Prompt（变量替换后）"),h("div",{className:"po-help-code"},reqDetails.rendered_system_prompt||"(空)")));
-      rdContent.push(h("div",{key:"rd-up",style:{marginBottom:10}},h("div",{className:"po-help-h"},"User Prompt（变量替换后）"),h("div",{className:"po-help-code"},reqDetails.rendered_user_prompt||"(空)")));
+      // v1.4.8: 复制全部
+      var _copyAllText = "【用户输入】\n"+(reqDetails.user_input||"")+"\n\n【System Prompt】\n"+(reqDetails.rendered_system_prompt||"")+"\n\n【User Prompt】\n"+(reqDetails.rendered_user_prompt||"");
+      rdContent.push(h("div",{key:"rd-copyall",style:{marginBottom:8,display:"flex",justifyContent:"flex-end"}},
+        h("button",{className:"po-action",style:{fontSize:11,padding:"2px 8px"},onClick:function(){copyText(_copyAllText,"全部 Prompt");}},"复制全部")));
+      function _codeBlock(label, text, key){
+        return h("div",{key:key,style:{marginBottom:10}},
+          h("div",{className:"po-help-h",style:{display:"flex",alignItems:"center"}},
+            h("span",null,label),
+            h("button",{className:"po-action",style:{marginLeft:"auto",fontSize:10,padding:"1px 6px"},onClick:function(){copyText(text||"",label);}},"复制")
+          ),
+          h("div",{className:"po-help-code"},text||"(空)")
+        );
+      }
+      rdContent.push(_codeBlock("用户输入", reqDetails.user_input||"", "rd-in"));
+      rdContent.push(_codeBlock("System Prompt（变量替换后）", reqDetails.rendered_system_prompt||"", "rd-sp"));
+      rdContent.push(_codeBlock("User Prompt（变量替换后）", reqDetails.rendered_user_prompt||"", "rd-up"));
       if(reqDetails.custom_variables&&Object.keys(reqDetails.custom_variables).length>0){
         var cvLines=Object.keys(reqDetails.custom_variables).map(function(k){return k+" = "+(reqDetails.custom_variables[k]||"(空)");}).join("\n");
         rdContent.push(h("div",{key:"rd-var"},h("div",{className:"po-help-h"},"自定义变量"),h("div",{className:"po-help-code"},cvLines)));
@@ -1007,6 +1167,21 @@
       var _rounds=settings.context_rounds||5;
       children.push(h(antd.Modal,{key:"ctx-settings-modal",open:ctxSettingsOpen,onCancel:function(){setCtxSettingsOpen(false);},footer:null,title:"插件设置",width:580,zIndex:10001,maskClosable:false},
         h("div",{className:"po-help"},
+          // v1.4.8: 运行环境（只读，排查串 agent / 上下文失效用）
+          (function(){
+            var rid = runtimeIdentity();
+            var _short = function(s){ return s && s.length>14 ? ("…"+s.slice(-12)) : (s||"—"); };
+            var _missing = !rid.session;
+            return h("div",{style:{marginBottom:12,padding:"8px 10px",background:_missing?"#fff5f5":"#f8f9fa",border:"1px solid "+(_missing?"#f3c6c6":"#e7e9ed"),borderRadius:6,fontSize:11,lineHeight:1.7}},
+              h("div",null,h("span",{style:{color:"#8a94a2"}},"Agent："),h("span",{style:{fontWeight:600}},rid.agent||"—")),
+              h("div",null,
+                h("span",{style:{color:"#8a94a2"}},"会话："),h("span",{fontFamily:"monospace"},_short(rid.session)),
+                h("span",{style:{color:"#8a94a2",marginLeft:10}},"来源："),
+                h("span",{style:{color:_missing?"#e53e3e":(rid.sessionSource==="URL 兜底"?"#b45309":"#16a34a")}},rid.sessionSource)
+              ),
+              _missing?h("div",{style:{color:"#e53e3e",marginTop:2}},"未取到会话 ID，上下文注入将不可用"):null
+            );
+          })(),
           // v1.4.0: Tab 切换
           h("div",{style:{display:"flex",gap:6,marginBottom:12}},
             h("button",{className:"po-var-tab"+(ctxSettingsTab==="trunc"?" po-var-tab-active":""),onClick:function(){setCtxSettingsTab("trunc");}},"上下文截取"),

@@ -1,6 +1,6 @@
 # ✨ 提示词增强插件
 
-> 提示词优化插件（v1.4.7）｜插件 ID：`prompt-optimizer-plus`
+> 提示词优化插件（v1.4.8）｜插件 ID：`prompt-optimizer-plus`
 
 在 QwenPaw 聊天输入框旁提供「✨ 优化」面板：自定义提示词模板 → 一键调用当前会话模型优化 → 将结果填入输入框或复制。支持内置变量注入、上下文感知、工具感知与迭代优化，全程无需额外 API Key（复用当前会话模型）。
 
@@ -127,14 +127,14 @@ qwenpaw plugin install /path/to/prompt-optimizer-plus --force
 ### 方式二：ZIP 包安装
 
 ```bash
-qwenpaw plugin install ./prompt-optimizer-plus-v1.4.7.zip --force
+qwenpaw plugin install ./prompt-optimizer-plus-v1.4.8.zip --force
 ```
 
 ZIP 格式要求：`plugin.json` 位于压缩包**根目录**（或唯一顶层子目录内），QwenPaw 会自动识别。
 
 ### 方式三：QwenPaw 前端导入
 
-插件管理 → 导入/上传 ZIP 文件，选择 `prompt-optimizer-plus-v1.4.7.zip` 即可。
+插件管理 → 导入/上传 ZIP 文件，选择 `prompt-optimizer-plus-v1.4.8.zip` 即可。
 
 ### 安装后验证
 
@@ -145,7 +145,7 @@ qwenpaw plugin list
 应看到：
 
 ```
-• 提示词增强插件 (v1.4.7)
+• 提示词增强插件 (v1.4.8)
   ID: prompt-optimizer-plus
 ```
 
@@ -326,6 +326,17 @@ WORKING_DIR/plugin_data/prompt-optimizer-plus/
 ---
 
 ## 版本更新摘要
+
+### v1.4.8 (2026-12-04)
+
+- **修复上下文/项目/工具感知串智能体**：后端以 `X-Session-Id` 为事实源，跨 agent 的 history.db 反查会话真实所属 agent（5 分钟缓存），不再盲信前端 `X-Agent-Id`（前端 `getSelectedAgentId()` 是侧栏选中项，可能与会话实际归属不一致）
+- **请求详情显示真实生效配置**：模型改用后端返回的 `result.model_used`；上下文/轮数按 `settings_priority` 与后端一致的规则计算，并标注「生效来源：面板/模板」
+- **优化可取消 + 计时**：请求带 `AbortController`，加载区显示已用时并提供「取消」；取消/失败态提供「重试」
+- **输入框同步**：当前输入区加「⟳ 从输入框同步」按钮，检测主输入框与面板内容不一致时提示
+- **请求详情可复制**：用户输入/System/User Prompt 各区块加复制按钮 + 「复制全部」
+- **模板搜索与分类筛选**：模板区加搜索框 + 分类 Tab；筛选态禁用拖拽；列表加选中高亮
+- **设置弹窗显示运行环境**：只读展示 Agent、脱敏会话 ID、会话来源（官方 API/旧变量/URL 兜底），缺失时红色提示
+- **错误分类提示**：按 401/404/5xx/网络给出可操作文案
 
 ### v1.4.7 (2026-12-04)
 

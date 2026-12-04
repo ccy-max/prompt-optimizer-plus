@@ -29,6 +29,10 @@ _project_store: Optional[ProjectStore] = None
 _tools_cache: dict[str, tuple[float, list]] = {}
 _TOOLS_CACHE_TTL = 30  # 秒
 
+# v1.4.8: session → 真实所属 agent 的解析缓存（防前端 X-Agent-Id 串 agent）
+_session_agent_cache: dict[str, tuple[float, str]] = {}
+_SESSION_AGENT_TTL = 300  # 秒
+
 
 def init_store(store: TemplateStore) -> None:
     global _store
@@ -702,6 +706,64 @@ def _truncate_content(content: str, cfg: dict) -> str:
 
 # --- Helpers ---
 
+def _scan_session_owner_agent(session_id: str, exclude_agent: str = "") -> str:
+    """v1.4.8: 以 session 为事实源，遍历各 agent 的 history.db 找出真正所属 agent。
+
+    前端的 getSelectedAgentId() 是「侧栏选中的 agent」，可能与 URL 中会话实际
+    所属 agent 不一致（切换 agent 但会话未切/多标签页），若盲信 X-Agent-Id
+    就会串到别的 agent 的上下文/项目路径。这里以 SQLite 里真实存在该 session
+    的 agent 为准。命中后写 5 分钟缓存。
+
+    Returns:
+        agent_id 或 ""（未找到）。
+    """
+    if not session_id:
+        return ""
+    now = _time.monotonic()
+    cached = _session_agent_cache.get(session_id)
+    if cached and now - cached[0] < _SESSION_AGENT_TTL:
+        return cached[1]
+
+    import os as _os
+    import sqlite3 as _sqlite3
+    from qwenpaw.constant import WORKING_DIR
+
+    root = _os.path.join(str(WORKING_DIR), "workspaces")
+    if not _os.path.isdir(root):
+        return ""
+    try:
+        agent_dirs = sorted(_os.listdir(root))
+    except OSError:
+        return ""
+    # 先查当前请求的 agent（多数情况直接命中），再查其它，减少 IO
+    if exclude_agent and exclude_agent in agent_dirs:
+        agent_dirs = [exclude_agent] + [a for a in agent_dirs if a != exclude_agent]
+
+    found = ""
+    for aid in agent_dirs:
+        db = _os.path.join(root, aid, "history.db")
+        if not _os.path.isfile(db):
+            continue
+        try:
+            con = _sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2)
+            try:
+                row = con.execute(
+                    "SELECT 1 FROM conversation_history WHERE session_id=? LIMIT 1",
+                    (str(session_id),),
+                ).fetchone()
+            finally:
+                con.close()
+        except Exception:
+            continue
+        if row:
+            found = aid
+            break
+
+    if found:
+        _session_agent_cache[session_id] = (now, found)
+    return found
+
+
 async def _fetch_context(request: Request, rounds: int):
     """从当前请求的 session 取上下文（JSON 消息数组，空则 None）。"""
     session_id = request.headers.get("X-Session-Id", "")
@@ -726,6 +788,19 @@ async def _fetch_context_by_session(request: Request, session_id: str, rounds: i
         from qwenpaw.agents.context.scroll.memoryspace import MemorySpace
 
         workspace = await get_agent_for_request(request)
+        # v1.4.8: 以 session 真实所属 agent 为准（防 X-Agent-Id 串 agent）。
+        # 若解析出的 agent 与请求头不同，按该 agent 取 workspace 与 history.db。
+        _owner = _scan_session_owner_agent(session_id, exclude_agent=workspace.agent_id)
+        if _owner and _owner != workspace.agent_id:
+            try:
+                _mgr = request.app.state.multi_agent_manager
+                workspace = await _mgr.get_agent(_owner)
+            except Exception as exc:
+                logger.warning(
+                    "[prompt-optimizer-plus] resolve owner agent '%s' failed: %s",
+                    _owner, exc,
+                )
+
         history_db_path = workspace.workspace_dir / "history.db"
         if not history_db_path.exists():
             return None
@@ -785,6 +860,19 @@ async def _fetch_tools(request: Request):
         from qwenpaw.app.agent_context import get_agent_for_request
 
         workspace = await get_agent_for_request(request)
+        # v1.4.8: 工具集也按 session 真实所属 agent 取，保持与上下文/项目一致。
+        _sid = request.headers.get("X-Session-Id", "")
+        if _sid:
+            _owner = _scan_session_owner_agent(_sid, exclude_agent=workspace.agent_id)
+            if _owner and _owner != workspace.agent_id:
+                try:
+                    _mgr = request.app.state.multi_agent_manager
+                    workspace = await _mgr.get_agent(_owner)
+                except Exception as exc:
+                    logger.warning(
+                        "[prompt-optimizer-plus] tools: resolve owner agent '%s' failed: %s",
+                        _owner, exc,
+                    )
         cache_key = workspace.agent_id
 
         # 检查缓存
@@ -835,6 +923,21 @@ async def _fetch_project_info(request: Request, depth: int = 2, force: bool = Fa
     from qwenpaw.app.agent_context import get_agent_for_request, get_project_dir_for_request
 
     workspace = await get_agent_for_request(request)
+    # v1.4.8: 按 session 真实所属 agent 取项目目录，避免项目感知串 agent。
+    # 注意：get_project_dir_for_request 会读 X-Chat-Id 的会话覆盖；换了
+    # workspace 后仍沿用同一 request，会话级覆盖优先，行为一致。
+    _sid = request.headers.get("X-Session-Id", "")
+    if _sid:
+        _owner = _scan_session_owner_agent(_sid, exclude_agent=workspace.agent_id)
+        if _owner and _owner != workspace.agent_id:
+            try:
+                _mgr = request.app.state.multi_agent_manager
+                workspace = await _mgr.get_agent(_owner)
+            except Exception as exc:
+                logger.warning(
+                    "[prompt-optimizer-plus] project: resolve owner agent '%s' failed: %s",
+                    _owner, exc,
+                )
     project_dir = await get_project_dir_for_request(request, workspace)
     project_store = _get_project_store()
     info = project_store.get_project_info(project_dir, depth=depth, force=force)
