@@ -1,6 +1,6 @@
 # ✨ 提示词增强插件
 
-> 提示词优化插件（v1.4.11）｜插件 ID：`prompt-optimizer-plus`
+> 提示词优化插件（v1.4.12）｜插件 ID：`prompt-optimizer-plus`
 
 在 QwenPaw 聊天输入框旁提供「✨ 优化」面板：自定义提示词模板 → 一键调用当前会话模型优化 → 将结果填入输入框或复制。支持内置变量注入、上下文感知、工具感知与迭代优化，全程无需额外 API Key（复用当前会话模型）。
 
@@ -127,14 +127,14 @@ qwenpaw plugin install /path/to/prompt-optimizer-plus --force
 ### 方式二：ZIP 包安装
 
 ```bash
-qwenpaw plugin install ./prompt-optimizer-plus-v1.4.11.zip --force
+qwenpaw plugin install ./prompt-optimizer-plus-v1.4.12.zip --force
 ```
 
 ZIP 格式要求：`plugin.json` 位于压缩包**根目录**（或唯一顶层子目录内），QwenPaw 会自动识别。
 
 ### 方式三：QwenPaw 前端导入
 
-插件管理 → 导入/上传 ZIP 文件，选择 `prompt-optimizer-plus-v1.4.11.zip` 即可。
+插件管理 → 导入/上传 ZIP 文件，选择 `prompt-optimizer-plus-v1.4.12.zip` 即可。
 
 ### 安装后验证
 
@@ -145,7 +145,7 @@ qwenpaw plugin list
 应看到：
 
 ```
-• 提示词增强插件 (v1.4.11)
+• 提示词增强插件 (v1.4.12)
   ID: prompt-optimizer-plus
 ```
 
@@ -326,6 +326,11 @@ WORKING_DIR/plugin_data/prompt-optimizer-plus/
 ---
 
 ## 版本更新摘要
+
+### v1.4.12 (2026-12-05)
+
+- **移动端变量管理弹窗**：≤640px 下「自定义变量」由 Popover 改为底部 Drawer（72vh，全宽），修复弹窗左溢/裁切；桌面端仍用 Popover
+- **移动端弹窗宽度自适应**：内置变量说明 / 请求详情 / 插件设置三个 Modal 在移动端宽度改为 `calc(100vw - 24px)`
 
 ### v1.4.11 (2026-12-04)
 
